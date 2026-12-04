@@ -1,0 +1,11 @@
+services:
+  flask-todo:
+    build: .
+    ports:
+      - "5000:3000"
+    volumes:
+      - flask-todo-data:/app/instance
+    restart: unless-stopped
+
+volumes:
+  flask-todo-data:
