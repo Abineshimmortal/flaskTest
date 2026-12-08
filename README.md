@@ -336,47 +336,9 @@ The named volume preserves the SQLite database when the container is rebuilt or 
 
 ## Deploy to AWS EC2 with GitHub Actions
 
-The existing workflow in `.github/workflows/deploy.yml` tests the app on pushes to `main`, copies the Python files to EC2, installs dependencies in `.venv`, and restarts the `flaskapp` systemd service. It does not build or run Docker. Use the manual Docker Compose instructions above if you want to run the app in Docker on EC2.
+The existing workflow in `.github/workflows/deploy.yml` tests the app on pushes to `main`, copies the Python files to EC2, installs dependencies in `.venv`, and creates or updates and restarts the `flaskapp` systemd service. It does not build or run Docker. Use the manual Docker Compose instructions above if you want to run the app in Docker on EC2.
 
-### Configure EC2 once
-
-On an Ubuntu EC2 instance:
-
-```bash
-sudo mkdir -p /opt/flask-test
-sudo chown "$USER":"$USER" /opt/flask-test
-cd /opt/flask-test
-python3 -m venv .venv
-.venv/bin/pip install --upgrade pip
-.venv/bin/pip install Flask gunicorn
-```
-
-Create `/etc/systemd/system/flaskapp.service`:
-
-```ini
-[Unit]
-Description=Flask To-Do Application
-After=network.target
-
-[Service]
-Type=simple
-User=YOUR_LINUX_USERNAME
-WorkingDirectory=/opt/flask-test
-Environment="PATH=/opt/flask-test/.venv/bin"
-ExecStart=/opt/flask-test/.venv/bin/gunicorn --bind 127.0.0.1:8000 --workers 2 app:app
-Restart=always
-
-[Install]
-WantedBy=multi-user.target
-```
-
-Replace `YOUR_LINUX_USERNAME` with the EC2 Linux username (usually `ubuntu`). Enable the service:
-
-```bash
-sudo systemctl daemon-reload
-sudo systemctl enable flaskapp
-sudo systemctl start flaskapp
-```
+The EC2 instance must have Python 3, `venv`, and systemd available. The workflow creates the deployment directory and virtual environment and installs/enables the systemd service as the configured `EC2_USERNAME`.
 
 Put a web server such as Nginx or an Application Load Balancer in front of Gunicorn on port `8000`. Open port `80` or `443` in the EC2 security group, and keep SSH port `22` restricted to trusted addresses.
 

@@ -50,7 +50,6 @@ jobs:
           key: ${{ secrets.EC2_SSH_KEY }}
           passphrase: ${{ secrets.EC2_SSH_PASSPHRASE }}
           port: ${{ secrets.EC2_SSH_PORT || '22' }}
-          script_stop: true
           script: |
             set -e
             APP_DIR="${{ secrets.EC2_APP_DIR || '/opt/flask-test' }}"
@@ -78,7 +77,6 @@ jobs:
           key: ${{ secrets.EC2_SSH_KEY }}
           passphrase: ${{ secrets.EC2_SSH_PASSPHRASE }}
           port: ${{ secrets.EC2_SSH_PORT || '22' }}
-          script_stop: true
           script: |
             set -e
             APP_DIR="${{ secrets.EC2_APP_DIR || '/opt/flask-test' }}"
@@ -86,5 +84,26 @@ jobs:
             python3 -m venv .venv
             .venv/bin/python -m pip install --upgrade pip
             .venv/bin/python -m pip install -r requirements.txt
+            APP_USER="$(id -un)"
+            APP_GROUP="$(id -gn)"
+            sudo tee /etc/systemd/system/flaskapp.service > /dev/null <<EOF
+            [Unit]
+            Description=Flask To-Do Application
+            After=network.target
+
+            [Service]
+            Type=simple
+            User=${APP_USER}
+            Group=${APP_GROUP}
+            WorkingDirectory=${APP_DIR}
+            Environment="PATH=${APP_DIR}/.venv/bin"
+            ExecStart=${APP_DIR}/.venv/bin/gunicorn --bind 127.0.0.1:8000 --workers 2 app:app
+            Restart=always
+
+            [Install]
+            WantedBy=multi-user.target
+            EOF
+            sudo systemctl daemon-reload
+            sudo systemctl enable flaskapp
             sudo systemctl restart flaskapp
             sudo systemctl is-active --quiet flaskapp
