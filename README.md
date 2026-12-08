@@ -336,6 +336,8 @@ The named volume preserves the SQLite database when the container is rebuilt or 
 
 ## Deploy to AWS EC2 with GitHub Actions
 
+For a beginner-friendly explanation of the deployment, SSH secrets, troubleshooting, and current app checks, see the [EC2 Deployment Walkthrough](./DEPLOYMENT_WALKTHROUGH.md).
+
 The existing workflow in `.github/workflows/deploy.yml` tests the app on pushes to `main`, copies the Python files to EC2, installs dependencies in `.venv`, and creates or updates and restarts the `flaskapp` systemd service. It does not build or run Docker. Use the manual Docker Compose instructions above if you want to run the app in Docker on EC2.
 
 The EC2 instance must have Python 3, `venv`, and systemd available. The workflow creates the deployment directory and virtual environment and installs/enables the systemd service as the configured `EC2_USERNAME`.
