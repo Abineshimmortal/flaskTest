@@ -1,20 +1,20 @@
-# A teaching example of common GitHub Actions workflow features.
-# The deployment jobs are intentionally safe placeholders; they do not deploy the app.
+# GitHub Actions-la use panra mukkiya features-ai kathukka indha workflow oru example.
+# Deploy jobs demo mattum; nijama app-ai deploy pannaadhu.
 name: Learning workflow template
 
-# These events run the checks and build. Deployments can only be started manually.
+# Indha events-la checks-um build-um run aagum. Deploy-ai manual-a mattum start panna mudiyum.
 on:
-  # Run checks when changes are pushed to the main branch.
+  # main branch-ku changes push pannumbodhu checks run aagum.
   push:
     branches: [main]
-  # Run checks for pull requests targeting main.
+  # main branch-ai target pannura pull request-ku checks run aagum.
   pull_request:
     branches: [main]
-  # Allow a person to start the workflow and optionally choose a deployment target.
+  # Neengale workflow-ai start panni, venumna deploy target-ai select pannalaam.
   workflow_dispatch:
     inputs:
       deploy_target:
-        description: "Choose an example deployment stage (the jobs are placeholders)"
+        description: "Demo deploy stage-ai select pannunga (jobs example mattum)"
         required: true
         default: none
         type: choice
@@ -22,74 +22,74 @@ on:
           - none
           - staging
           - production
-  # Run the checks once a week (UTC), even when there have been no new changes.
+  # Pudhu changes illainaalum, vaaram oru murai (UTC time) checks run aagum.
   schedule:
     - cron: "0 9 * * 1"
 
-# Grant only read access to repository contents unless a real deployment needs more.
+# Thevaiyana alavu mattum permission kudunga; inga repository contents-ai read panna mattum allow pannirukkom.
 permissions:
   contents: read
 
-# Keep runs for the same branch/ref from piling up; let an in-progress run finish.
+# Ore branch/ref-ku pala runs queue aagama paarthukkum; start aana run-ai cancel pannaadhu.
 concurrency:
   group: learning-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  # A matrix runs the same validation steps once for each Python version.
+  # Matrix use pannuvadhaal, ovvoru Python version-kum ore validation steps run aagum.
   validate:
     name: Validate with Python ${{ matrix.python-version }}
     runs-on: ubuntu-latest
     strategy:
-      # Continue testing the other Python version if one matrix run fails.
+      # Oru Python version fail aanaalum, matra version-oda test continue aagum.
       fail-fast: false
       matrix:
         python-version: ["3.12", "3.13"]
 
     steps:
-      # Fetch the repository contents onto the GitHub-hosted runner.
+      # Repository files-ai GitHub runner-kku kondu varum.
       - name: Check out the repository
         uses: actions/checkout@v4
 
-      # Install the selected Python version and enable pip's dependency cache.
+      # Select panna Python version-ai install panni, pip cache-ai enable pannum.
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
 
-      # Install the dependencies declared by this Flask project.
+      # Flask project requirements.txt-la irukkura packages-ai install pannum.
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
 
-      # Compile the application to catch Python syntax errors.
+      # Python syntax errors irukka-nu application-ai compile panni check pannum.
       - name: Check Python syntax
         run: python -m compileall -q app.py
 
-      # Ask Flask to list its routes as a lightweight application import check.
+      # Flask app load aagudha-nu check panna, app-oda routes list-ai kaattum.
       - name: Check Flask application
         run: python -m flask --app app routes
 
-  # Build a portable archive only after validation succeeds on every matrix version.
+  # Ella Python versions-layum validation pass aana piragu mattum package build aagum.
   build:
     name: Build application package
     needs: validate
     runs-on: ubuntu-latest
 
     steps:
-      # Fetch the files that will be included in the package.
+      # Package-kulla serkka vendiya files-ai repository-lirundhu edukkum.
       - name: Check out the repository
         uses: actions/checkout@v4
 
-      # Bundle the app, templates, and dependency list for later jobs to consume.
+      # App, templates, requirements list-ai serthu oru archive file uruvaakkum.
       - name: Create application archive
         run: |
           mkdir -p dist
           tar -czf dist/flask-app.tar.gz app.py templates requirements.txt
 
-      # Save the archive as a workflow artifact so other jobs can download it.
+      # Archive-ai artifact-a save pannum; workflow-oda matra jobs idhai download pannalaam.
       - name: Upload application artifact
         uses: actions/upload-artifact@v4
         with:
@@ -98,50 +98,50 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # This example stage runs only when manually requested as staging or production.
+  # Manual-a staging illa production select panninaal mattum indha example job run aagum.
   deploy-staging:
     name: Example staging deployment
     needs: build
     if: ${{ github.event_name == 'workflow_dispatch' && (inputs.deploy_target == 'staging' || inputs.deploy_target == 'production') }}
     runs-on: ubuntu-latest
-    # Configure this environment in repository settings to practice approval rules.
+    # Approval rules-ai try panna repository settings-la staging environment-ai configure pannunga.
     environment:
       name: staging
 
     steps:
-      # Fetch the package produced by the build job; jobs do not share files automatically.
+      # Build job uruvaakkiya package-ai download pannum; jobs files-ai thaana share pannaadhu.
       - name: Download application artifact
         uses: actions/download-artifact@v4
         with:
           name: flask-app
           path: dist
 
-      # Show which package would be deployed; replace this with a real staging deploy action.
+      # Deploy panna irukkura package-ai kaattum; nijama deploy panna indha step-ai maathanum.
       - name: Preview staging package
         run: |
-          echo "This is a safe staging deployment placeholder."
+          echo "Idhu staging deployment-kkaana safe example mattum."
           tar -tzf dist/flask-app.tar.gz
 
-  # Production runs after staging, and only when production was explicitly selected.
+  # Production-ai explicit-a select panninaal, staging-kku piragu indha job run aagum.
   deploy-production:
     name: Example production deployment
     needs: deploy-staging
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_target == 'production' }}
     runs-on: ubuntu-latest
-    # Add required reviewers or other protection rules to this environment in repository settings.
+    # Repository settings-la required reviewers/protection rules set panni paarkkalaam.
     environment:
       name: production
 
     steps:
-      # Download the same build output so production uses the artifact already validated.
+      # Munnaadi validate aana adhe build artifact-ai production job-kku download pannum.
       - name: Download application artifact
         uses: actions/download-artifact@v4
         with:
           name: flask-app
           path: dist
 
-      # This is deliberately not a real deployment; use it as a place to learn the job structure.
+      # Idhu nijamaana deployment illa; production job structure kathukka use pannunga.
       - name: Preview production package
         run: |
-          echo "This is a safe production deployment placeholder."
+          echo "Idhu production deployment-kkaana safe example mattum."
           tar -tzf dist/flask-app.tar.gz
