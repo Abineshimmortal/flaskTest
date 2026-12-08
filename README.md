@@ -338,11 +338,11 @@ The named volume preserves the SQLite database when the container is rebuilt or 
 
 For a beginner-friendly explanation of the deployment, SSH secrets, troubleshooting, and current app checks, see the [EC2 Deployment Walkthrough](./DEPLOYMENT_WALKTHROUGH.md).
 
-The existing workflow in `.github/workflows/deploy.yml` tests the app on pushes to `main`, copies the Python files to EC2, installs dependencies in `.venv`, and creates or updates and restarts the `flaskapp` systemd service. It does not build or run Docker. Use the manual Docker Compose instructions above if you want to run the app in Docker on EC2.
+The existing workflow in `.github/workflows/deploy.yml` tests the app on pushes to `main`, copies the Python files to EC2, installs dependencies in `.venv`, creates or updates and restarts the `flaskapp` systemd service, and configures Nginx to proxy public HTTP requests to the app. It does not build or run Docker or configure HTTPS. Use the manual Docker Compose instructions above if you want to run the app in Docker on EC2.
 
-The EC2 instance must have Python 3, `venv`, and systemd available. The workflow creates the deployment directory and virtual environment and installs/enables the systemd service as the configured `EC2_USERNAME`.
+The EC2 instance must have Python 3, `venv`, systemd, and Nginx available. The workflow creates the deployment directory and virtual environment, installs/enables the systemd service as the configured `EC2_USERNAME`, and configures Nginx to forward HTTP requests to Gunicorn on `127.0.0.1:8000`. Anyone who can reach the instance over HTTP can use this app; it currently has no user authentication. Add authentication before storing private information.
 
-Put a web server such as Nginx or an Application Load Balancer in front of Gunicorn on port `8000`. Open port `80` or `443` in the EC2 security group, and keep SSH port `22` restricted to trusted addresses.
+The EC2 security group must allow inbound TCP port `80` for public HTTP access. Keep SSH port `22` restricted to trusted addresses. HTTPS requires a domain name and separate TLS configuration; the workflow does not configure it.
 
 ### Configure GitHub secrets
 

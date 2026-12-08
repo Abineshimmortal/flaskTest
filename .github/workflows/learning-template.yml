@@ -1,0 +1,147 @@
+# A teaching example of common GitHub Actions workflow features.
+# The deployment jobs are intentionally safe placeholders; they do not deploy the app.
+name: Learning workflow template
+
+# These events run the checks and build. Deployments can only be started manually.
+on:
+  # Run checks when changes are pushed to the main branch.
+  push:
+    branches: [main]
+  # Run checks for pull requests targeting main.
+  pull_request:
+    branches: [main]
+  # Allow a person to start the workflow and optionally choose a deployment target.
+  workflow_dispatch:
+    inputs:
+      deploy_target:
+        description: "Choose an example deployment stage (the jobs are placeholders)"
+        required: true
+        default: none
+        type: choice
+        options:
+          - none
+          - staging
+          - production
+  # Run the checks once a week (UTC), even when there have been no new changes.
+  schedule:
+    - cron: "0 9 * * 1"
+
+# Grant only read access to repository contents unless a real deployment needs more.
+permissions:
+  contents: read
+
+# Keep runs for the same branch/ref from piling up; let an in-progress run finish.
+concurrency:
+  group: learning-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # A matrix runs the same validation steps once for each Python version.
+  validate:
+    name: Validate with Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      # Continue testing the other Python version if one matrix run fails.
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+
+    steps:
+      # Fetch the repository contents onto the GitHub-hosted runner.
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      # Install the selected Python version and enable pip's dependency cache.
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      # Install the dependencies declared by this Flask project.
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      # Compile the application to catch Python syntax errors.
+      - name: Check Python syntax
+        run: python -m compileall -q app.py
+
+      # Ask Flask to list its routes as a lightweight application import check.
+      - name: Check Flask application
+        run: python -m flask --app app routes
+
+  # Build a portable archive only after validation succeeds on every matrix version.
+  build:
+    name: Build application package
+    needs: validate
+    runs-on: ubuntu-latest
+
+    steps:
+      # Fetch the files that will be included in the package.
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      # Bundle the app, templates, and dependency list for later jobs to consume.
+      - name: Create application archive
+        run: |
+          mkdir -p dist
+          tar -czf dist/flask-app.tar.gz app.py templates requirements.txt
+
+      # Save the archive as a workflow artifact so other jobs can download it.
+      - name: Upload application artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flask-app
+          path: dist/flask-app.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  # This example stage runs only when manually requested as staging or production.
+  deploy-staging:
+    name: Example staging deployment
+    needs: build
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.deploy_target == 'staging' || inputs.deploy_target == 'production') }}
+    runs-on: ubuntu-latest
+    # Configure this environment in repository settings to practice approval rules.
+    environment:
+      name: staging
+
+    steps:
+      # Fetch the package produced by the build job; jobs do not share files automatically.
+      - name: Download application artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: flask-app
+          path: dist
+
+      # Show which package would be deployed; replace this with a real staging deploy action.
+      - name: Preview staging package
+        run: |
+          echo "This is a safe staging deployment placeholder."
+          tar -tzf dist/flask-app.tar.gz
+
+  # Production runs after staging, and only when production was explicitly selected.
+  deploy-production:
+    name: Example production deployment
+    needs: deploy-staging
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_target == 'production' }}
+    runs-on: ubuntu-latest
+    # Add required reviewers or other protection rules to this environment in repository settings.
+    environment:
+      name: production
+
+    steps:
+      # Download the same build output so production uses the artifact already validated.
+      - name: Download application artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: flask-app
+          path: dist
+
+      # This is deliberately not a real deployment; use it as a place to learn the job structure.
+      - name: Preview production package
+        run: |
+          echo "This is a safe production deployment placeholder."
+          tar -tzf dist/flask-app.tar.gz

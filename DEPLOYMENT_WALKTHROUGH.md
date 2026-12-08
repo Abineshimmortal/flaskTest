@@ -12,8 +12,9 @@ When code is pushed to `main`, GitHub Actions:
 4. Copies the app files to EC2 using SCP.
 5. Installs the app's Python packages.
 6. Creates or updates and starts a `systemd` service that runs Gunicorn.
+7. Configures Nginx to forward public HTTP requests to Gunicorn and verifies the Flask page.
 
-The app's Gunicorn server listens only on `127.0.0.1:8000` on EC2. A web server such as Nginx must forward public web requests to it. The workflow does not currently configure Nginx or HTTPS.
+Gunicorn listens only on `127.0.0.1:8000` on EC2. The workflow configures Nginx as the public HTTP entry point. HTTPS requires a domain name and separate TLS configuration.
 
 ## A few terms
 
@@ -65,14 +66,30 @@ On EC2, it creates `.venv`, installs `requirements.txt`, writes `/etc/systemd/sy
 
 The service runs Gunicorn on `127.0.0.1:8000`. The `127.0.0.1` address means "only this EC2 machine"; it is not directly reachable from the public internet. This is intentional when Nginx is used as the public entry point.
 
+The workflow backs up the default Nginx site, replaces it with a reverse-proxy configuration, tests that configuration, and reloads Nginx. Anyone who can reach the instance over HTTP can use the app. It has no login, so do not store private information in it.
+
 ## What we fixed
 
 1. **The SSH key could not be parsed.** The workflow now receives an OpenSSH private key and its passphrase through `EC2_SSH_KEY` and `EC2_SSH_PASSPHRASE`.
 2. **SCP could not create the destination folder.** The workflow now creates the folder and sets its ownership before copying files.
 3. **The service did not exist.** The workflow now creates and enables `flaskapp.service` instead of assuming it was already installed.
 4. **`script_stop` was an unsupported SSH-action input.** It was removed. The remote scripts use `set -e` so a failed command stops the script.
+5. **Nginx showed its welcome page.** The workflow now backs up the default site, proxies HTTP requests to Gunicorn, validates the configuration, and checks for the Flask page.
 
 ## How to check the app
+
+### Know which terminal you are using
+
+- **Windows PowerShell** is on your computer. The private key is stored here.
+- **EC2 terminal** is the remote Linux server. A prompt like `[ec2-user@ip-... ~]$` means you are already logged in to EC2.
+
+Run the SSH command in Windows PowerShell, not at the EC2 prompt:
+
+```powershell
+ssh -i "$HOME\.ssh\github-actions-deploy" ec2-user@<EC2 public IP>
+```
+
+Do not copy the private key to EC2. Once connected, run the Linux service-check commands below at the EC2 prompt.
 
 ### Check the deployment in GitHub
 
@@ -101,11 +118,13 @@ Open `http://<EC2 public IP>/` in a browser. The Flask page should say **My to-d
 
 The public IP shown in the EC2 console is auto-assigned for this instance and can change after a stop/start. If it changes, update `EC2_HOST` and use the new address.
 
-## Current public check and remaining step
+## Public check and remaining step
 
-The public HTTP address responded with status `200`, but the page was **Welcome to nginx!**, not the Flask to-do list. This confirms that Nginx is reachable; it does not confirm that the Flask page is being served publicly.
+Before the proxy change, the public HTTP address returned **Welcome to nginx!**. EC2-side checks confirmed `flaskapp` was active and Gunicorn returned the Flask page on `127.0.0.1:8000`.
 
-The next step is to configure Nginx to forward requests to `http://127.0.0.1:8000`. The current workflow does not change Nginx configuration. Do not expose port `8000` publicly just to work around this; keep Gunicorn on localhost and use Nginx as the reverse proxy. HTTPS also needs a separate TLS configuration.
+After the updated workflow runs, `http://<EC2 public IP>/` should show **My to-do list**. Public HTTP is available to anyone allowed by the security group, and this app currently has no login. A check of HTTPS timed out; HTTPS still needs a domain, TLS certificate, and Nginx TLS configuration.
+
+Do not expose port `8000` publicly; keep Gunicorn on localhost and use Nginx as the reverse proxy. The security group must allow inbound TCP port `80` for public HTTP access and keep SSH port `22` restricted to trusted addresses.
 
 ## Common errors and what they mean
 
@@ -117,4 +136,5 @@ The next step is to configure Nginx to forward requests to `http://127.0.0.1:800
 | `flaskapp.service: Unit not found` | The service unit has not been installed or systemd has not reloaded it. The updated workflow creates the unit and reloads systemd. |
 | The public page says `Welcome to nginx!` | Nginx is serving its default page instead of forwarding requests to Flask. |
 | Public port `8000` does not respond | Expected: Gunicorn listens only on EC2's localhost address. Check it from EC2 with `curl http://127.0.0.1:8000/`. |
-| HTTPS does not respond | HTTPS/TLS has not been configured, or the required certificate and security-group rules are missing. |
+| Public HTTP times out | Check that the EC2 security group allows inbound TCP port `80`. |
+| HTTPS does not respond | HTTPS/TLS has not been configured, or the port `443` security-group rule or certificate is missing. |
