@@ -334,25 +334,97 @@ sudo docker compose down
 
 The named volume preserves the SQLite database when the container is rebuilt or stopped. Do not add `-v` to the `down` command unless you intend to delete that data.
 
-## Deploy to AWS EC2 with GitHub Actions
+## GitHub Actions Docker CI/CD-la deploy pannuradhu
 
-For a beginner-friendly explanation of the deployment, SSH secrets, troubleshooting, and current app checks, see the [EC2 Deployment Walkthrough](./DEPLOYMENT_WALKTHROUGH.md).
+Indha project-la Docker image-a build panni Docker Hub-ku push pannitu, **andha same commit-tagged image-ai** EC2-la pull panni run panna GitHub Actions use pannrom.
 
-The existing workflow in `.github/workflows/deploy.yml` tests the app on pushes to `main`, copies the Python files to EC2, installs dependencies in `.venv`, creates or updates and restarts the `flaskapp` systemd service, and configures Nginx to proxy public HTTP requests to the app. It does not build or run Docker or configure HTTPS. Use the manual Docker Compose instructions above if you want to run the app in Docker on EC2.
+Actual deployment workflow: [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml).
 
-The EC2 instance must have Python 3, `venv`, systemd, and Nginx available. The workflow creates the deployment directory and virtual environment, installs/enables the systemd service as the configured `EC2_USERNAME`, and configures Nginx to forward HTTP requests to Gunicorn on `127.0.0.1:8000`. Anyone who can reach the instance over HTTP can use this app; it currently has no user authentication. Add authentication before storing private information.
+`.github/workflows/learning-template.yml` vera oru learning/demo workflow. Adhu example archive build pannum; actual Docker image deploy pannaadhu. Nijamaana Docker deployment-ku **Test and deploy Docker image to EC2** workflow-ai use pannunga.
 
-The EC2 security group must allow inbound TCP port `80` for public HTTP access. Keep SSH port `22` restricted to trusted addresses. HTTPS requires a domain name and separate TLS configuration; the workflow does not configure it.
+### Flow eppadi nadakkum?
 
-### Configure GitHub secrets
+`main` branch-ku code push pannumbodhu workflow automatic-a start aagum. GitHub **Actions** tab-la irundhum manual-a `workflow_dispatch` moolama start pannalaam.
 
-In the GitHub repository, open **Settings > Secrets and variables > Actions** and add:
+1. **Test:** GitHub runner Python dependencies install pannum; Flask app routes-um app response-um check pannum.
+2. **Build:** Test pass aana piragu, repository `Dockerfile` use panni Docker image build pannum.
+3. **Push:** Image Docker Hub-ku push aagum. Rendu tags create aagum:
+   - `abineshraghu0127/flasktodo:latest`
+   - `abineshraghu0127/flasktodo:<commit-SHA>`
+4. **Deploy:** GitHub Actions SSH moolama EC2-kku connect aagi, andha run-oda `<commit-SHA>` image-ai Docker Hub-lirundhu pull pannum. EC2-la pudhu image rebuild pannaadhu.
+5. **Run and check:** Pazhaiya `flaskapp` systemd service irundhaal stop pannum; pazhaiya `flasktodo` container-ai remove pannitu, pudhu image-ai start pannum. App `127.0.0.1:8000`-la respond aagudha-nu check pannum.
 
-- `EC2_HOST`: EC2 public IP or DNS name.
-- `EC2_USERNAME`: Linux SSH username, normally `ubuntu` or `ec2-user`, depending on the AMI.
-- `EC2_SSH_KEY`: the complete private key corresponding to the EC2 key pair.
-- `EC2_SSH_PASSPHRASE`: passphrase used to encrypt `EC2_SSH_KEY`; required when the private key is passphrase-protected.
-- `EC2_APP_DIR`: `/opt/flask-test`.
-- `EC2_SSH_PORT`: optional; defaults to `22`.
+Container-kulla app port `3000`-la listen pannum. EC2-la adhu `127.0.0.1:8000`-ku mattum map aagum; Nginx irundhaal adhu public HTTP requests-ai container-kku forward pannalaam. `flask-todo-data` Docker volume SQLite database-ai container restart/redeploy aanaalum preserve pannum.
 
-The GitHub Actions runner must be able to reach SSH on port `22` or the port configured by `EC2_SSH_PORT`. Push to `main` or use **Actions > Test and deploy to EC2 > Run workflow** to deploy.
+### GitHub secrets setup
+
+GitHub repository-la **Settings → Secrets and variables → Actions → New repository secret** open panni indha secret names create pannunga:
+
+| Secret name | Value enna? |
+| --- | --- |
+| `DOCKERHUB_USERNAME` | Docker Hub username: `abineshraghu0127`. |
+| `DOCKERHUB_TOKEN` | Docker Hub-la create panna **Repo Read & Write** personal access token. Token-ai password maadhiri secret-a vechukkonga. |
+| `EC2_HOST` | EC2 public IPv4 address illa public DNS name. |
+| `EC2_USERNAME` | EC2 Linux login username; indha instance-ku `ec2-user` use pannunga. |
+| `EC2_SSH_KEY` | EC2-la login aaga use panra private SSH key-oda full content. |
+| `EC2_SSH_PASSPHRASE` | SSH private key passphrase-protected-a irundhaal mattum andha passphrase. |
+| `EC2_SSH_PORT` | Optional. SSH port; set pannalena `22` use aagum. |
+
+`DOCKERHUB_TOKEN` value Docker Hub generate pannum token string; `docker login` command illa. Token-ai GitHub secret field-la mattum paste pannunga; README, source code, chat, logs-la poda vendaam. Token screenshot/chat-la expose aana udane Docker Hub-la revoke pannitu pudhu token create pannunga.
+
+Workflow EC2-la login pannama Docker Hub image pull panna, `abineshraghu0127/flasktodo` repository public-a irukkanum. Private repository-a irundhaal EC2-kum registry login setup thevai.
+
+### EC2-la oru murai setup seyyavendiyadhu
+
+Indha workflow Docker Engine-ai EC2-la install pannaadhu. Adhai EC2 browser terminal/SSH terminal-la oru murai install seyyanum. Amazon Linux 2023-na:
+
+```bash
+sudo dnf update -y
+sudo dnf install -y docker curl
+sudo systemctl enable --now docker
+sudo docker --version
+```
+
+`apt: command not found` vandhaal adhu Amazon Linux maadhiri OS-a irukkalaam; Ubuntu install commands (`apt`) use panna vendaam. OS confirm panna `cat /etc/os-release` run pannunga.
+
+GitHub Actions SSH user-ku `sudo docker`-um `sudo systemctl`-um run panna permission irukkanum. Public HTTP thevai-na Nginx EC2-la install/configure aagi `127.0.0.1:8000`-ku proxy pannanum. Pazhaiya workflow Nginx config set pannirundhaal adhu appadiye irukkalaam; Docker workflow Nginx install/configure pannaadhu.
+
+EC2 security group-la:
+
+- Public website access-ku inbound TCP `80` allow pannunga.
+- SSH TCP `22`-ai trusted IP addresses-kku mattum allow pannunga.
+- `8000` port-ai internet-kku expose panna vendaam; container localhost-kku mattum bind aagum.
+
+### Workflow run pannuradhu eppadi?
+
+1. Code-um workflow file-um GitHub repository-oda `main` branch-ku commit/push pannunga.
+2. Repository-la **Actions** tab open pannunga.
+3. **Test and deploy Docker image to EC2** workflow-ai select pannunga.
+4. Push moolama automatic-a start aagala-na **Run workflow** select panni `main` branch choose pannunga.
+5. `test`, `build-and-push`, `deploy` jobs ellam green check aana deployment successful.
+
+### Deployment verify pannuradhu
+
+GitHub Actions-la ella jobs-um green-a irundhaalum, browser-la `http://<EC2-public-IP>/` open panni public site-ai check pannunga.
+
+EC2 terminal-la container status, logs, local response check panna:
+
+```bash
+sudo docker ps --filter name=flasktodo
+sudo docker logs --tail 100 flasktodo
+curl -i http://127.0.0.1:8000/
+```
+
+### Common errors
+
+| Error | Enna check pannanum? |
+| --- | --- |
+| `Username and password required` | GitHub-la `DOCKERHUB_USERNAME` matrum `DOCKERHUB_TOKEN` secrets set aagirukka check pannunga. |
+| `Docker Engine must be installed` | EC2 terminal-la Docker install pannitu `sudo systemctl enable --now docker` run pannunga; Actions run-ai rerun pannunga. |
+| `apt: command not found` | EC2 OS Amazon Linux-a irukkalaam. `cat /etc/os-release` use panni confirm pannitu Amazon Linux-ku `dnf` commands use pannunga. |
+| EC2 SSH connect fail aagudhu | `EC2_HOST`, `EC2_USERNAME`, private key, passphrase, SSH port, security-group SSH rule check pannunga. |
+| Docker Hub image pull fail aagudhu | Docker Hub repo public-a irukka, image push success-a irundhucha, EC2 internet access irukka check pannunga. |
+| `deploy` job-la health check fail aagudhu | EC2-la `sudo docker logs --tail 100 flasktodo` run pannunga; port `8000`-la vera service irukka check pannunga. |
+| Public website open aagala | EC2 security group inbound port `80`, Nginx status/upstream, EC2 public IP check pannunga. |
+
+Indha Flask app-la login/authentication illa. Public-a expose pannina yaarum tasks use panna mudiyum; private data store panna vendaam. HTTPS-ku domain name matrum TLS setup separate-a thevai.
